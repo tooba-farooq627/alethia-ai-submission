@@ -21,6 +21,8 @@ def main():
     parser.add_argument("--temp-dir", type=Path)
     parser.add_argument("--profile", type=Path, help="Optional machine-readable run timings")
     args = parser.parse_args()
+    if args.profile and args.profile.resolve() == args.output.resolve():
+        parser.error("--profile and --output must refer to different files")
     if args.batch_size < 1 or args.decode_threads < 1:
         parser.error("batch size and decode threads must be positive")
     if not shutil.which("ffprobe"):

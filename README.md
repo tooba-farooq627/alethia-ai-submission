@@ -10,8 +10,10 @@ checkpoint/result hashes passed the final audit locally. The submitted output is
 Local and Colab checks: 11 correctness tests pass on both the Mac and a Colab
 Python 3.11/Tesla T4 environment. A tiny real-model fixture produces matching
 single-frame and batched results and handles a corrupt video on CPU and CUDA.
-All 33 current tests pass locally and in the final Kaggle Linux runtime. This
-includes a regression for first-snapshot creation on a newly booted host. Test discovery is limited
+The 33 tests from the completed run passed locally and in the final Kaggle Linux
+runtime. The current suite has 38 tests passing locally, including five new CLI
+cases covering output/profile paths. Coverage also includes a regression for
+first-snapshot creation on a newly booted host. Test discovery is limited
 to `tests/`, so preserved implementation archives are not collected as tests.
 The local suite includes output/coverage audits, memory-exhaustion retries that
 retain every frame in order, checkpoint recovery, and submission finalization.
@@ -69,6 +71,9 @@ current second is discarded. An unreadable Parquet footer/schema is reported to
 stderr and causes exit code 2, since row identities cannot be recovered safely.
 
 Output must be a new path: existing results are never overwritten silently.
+If supplied, `--profile` must point to a different file from `--output`, including
+when paths use relative components or symlinks. Conflicting paths are rejected
+before model loading or output creation.
 
 ## Validation and measurements
 
