@@ -37,9 +37,10 @@ class TimestampClock:
 
 def rotation(path):
     # ffprobe reads MP4 display matrices even when the stream's rotate tag is absent.
+    # Older ffprobe releases lack the stream_side_data section selector.
     probe = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "v:0",
-         "-show_entries", "stream_tags=rotate:stream_side_data=rotation",
+         "-show_streams",
          "-of", "json", str(path)],
         capture_output=True, text=True, timeout=30, check=True)
     streams = json.loads(probe.stdout).get("streams", [])

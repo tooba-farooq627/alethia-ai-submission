@@ -83,6 +83,9 @@ CI installs FFmpeg and the dependencies in `requirements-ci.txt`, with CPU-only
 PyTorch installed first from its official wheel index. It needs no model weights,
 FineVideo downloads, GPU, or account secrets. GPU inference and performance
 validation remain separate checks.
+The test log lists each case and its result. Rotation probing uses
+`ffprobe -show_streams` so Ubuntu 22.04's older FFmpeg can read both display matrices and
+legacy rotation tags.
 
 Check the notebook locally using only Python's standard library:
 

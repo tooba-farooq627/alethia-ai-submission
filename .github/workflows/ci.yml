@@ -44,4 +44,4 @@ jobs:
           python -m pip install -r requirements-ci.txt
           python -m pip check
       - name: Run tests
-        run: python -m pytest -q
+        run: python -m pytest -v
