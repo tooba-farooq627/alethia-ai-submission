@@ -1,8 +1,11 @@
 """Build a portable setup notebook with only this project's source embedded."""
+import argparse
+import ast
 import base64
 import io
 import json
 from pathlib import Path
+import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,16 +20,25 @@ def code(source):
             "outputs": [], "execution_count": None}
 
 
-def main():
-    stream = io.BytesIO()
-    files = ([ROOT / p for p in ("run.py", "prepare.py", "requirements.txt", "requirements-dev.txt", "pytest.ini", "README.md", "ITERATIONS.md")]
-             + sorted((ROOT / "video_indexer").glob("*.py"))
-             + sorted((ROOT / "tests").glob("*.py"))
-             + [p for p in sorted((ROOT / "scripts").glob("*.py")) if p.name != "build_colab.py"])
-    with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path in files:
-            archive.writestr(str(path.relative_to(ROOT)), path.read_bytes())
-    payload = base64.b64encode(stream.getvalue()).decode()
+def source_files(root):
+    return ([root / p for p in ("run.py", "prepare.py", "requirements.txt", "requirements-dev.txt", "pytest.ini", "README.md", "ITERATIONS.md")]
+            + sorted((root / "video_indexer").glob("*.py"))
+            + sorted((root / "tests").glob("*.py"))
+            + sorted((root / "scripts").glob("*.py")))
+
+
+def build_notebook(root, payload=None):
+    if payload is None:
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, "w") as archive:
+            for path in source_files(root):
+                # Fixed metadata makes regeneration independent of the clock and OS.
+                member = zipfile.ZipInfo(path.relative_to(root).as_posix())
+                member.create_system = 3
+                member.external_attr = 0o100644 << 16
+                member.compress_type = zipfile.ZIP_DEFLATED
+                archive.writestr(member, path.read_bytes())
+        payload = base64.b64encode(stream.getvalue()).decode()
     cells = [markdown("""# Alethia AI - setup and all-frame baseline
 
 Use the personal account approved for this task. Select **Runtime > Change runtime type > T4 GPU** (or an available NVIDIA GPU). This notebook does not purchase compute.
@@ -110,10 +122,60 @@ Save hardware metadata, manifests, first/final outputs, and complete AI chats. A
         "colab": {"name": "Alethia_AI_Setup_and_Baseline.ipynb", "provenance": []},
         "kernelspec": {"name": "python3", "display_name": "Python 3"},
         "language_info": {"name": "python"}, "accelerator": "GPU"}, "cells": cells}
-    output = ROOT / "Colab_Setup.ipynb"
-    output.write_text(json.dumps(notebook, indent=1) + "\n")
-    print(f"Created {output} with {len(cells)} cells; embedded {len(files)} source files")
+    return notebook
+
+
+def check_notebook(root):
+    notebook = json.loads((root / "Colab_Setup.ipynb").read_text())
+    payloads = []
+    for cell in notebook["cells"]:
+        if cell["cell_type"] != "code":
+            continue
+        for node in ast.parse("".join(cell["source"])).body:
+            if isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == "payload" for target in node.targets
+            ):
+                payloads.append(ast.literal_eval(node.value))
+    if len(payloads) != 1 or not isinstance(payloads[0], str):
+        raise ValueError("Expected exactly one embedded source payload")
+    payload = payloads[0]
+    expected = {path.relative_to(root).as_posix(): path.read_bytes() for path in source_files(root)}
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(payload, validate=True))) as archive:
+        names = archive.namelist()
+        if len(names) != len(set(names)):
+            raise ValueError("Embedded ZIP contains duplicate paths")
+        missing = sorted(expected.keys() - set(names))
+        extra = sorted(set(names) - expected.keys())
+        changed = sorted(name for name in expected.keys() & set(names)
+                         if archive.read(name) != expected[name])
+        if missing or extra or changed:
+            raise ValueError(f"Embedded source differs: missing={missing}, extra={extra}, changed={changed}")
+    # Reuse the saved ZIP representation so compression-library differences and
+    # ZIP timestamps cannot cause a false failure on a different host.
+    if notebook != build_notebook(root, payload=payload):
+        raise ValueError("Notebook cells, metadata, or saved execution state differ from the generator")
+    return len(expected)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="Check source and notebook cells without writing files")
+    args = parser.parse_args(argv)
+    if args.check:
+        try:
+            count = check_notebook(ROOT)
+        except (OSError, ValueError, KeyError, TypeError, SyntaxError, zipfile.BadZipFile) as exc:
+            print(f"Colab notebook check failed: {exc}", file=sys.stderr)
+            print("Regenerate with: python scripts/build_colab.py", file=sys.stderr)
+            return 1
+        print(f"Colab notebook matches the generator and all {count} embedded source files")
+    else:
+        notebook = build_notebook(ROOT)
+        output = ROOT / "Colab_Setup.ipynb"
+        output.write_text(json.dumps(notebook, indent=1) + "\n")
+        print(f"Created {output} with {len(notebook['cells'])} cells; embedded {len(source_files(ROOT))} source files")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

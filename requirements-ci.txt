@@ -1,0 +1,7 @@
+# Dependencies used by the CPU test suite, matching the runtime's direct pins.
+# Install CPU PyTorch first as shown in .github/workflows/ci.yml.
+-r requirements-dev.txt
+av==14.2.0
+numpy==1.26.4
+pyarrow==19.0.1
+torch==2.5.1

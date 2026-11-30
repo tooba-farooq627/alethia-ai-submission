@@ -11,8 +11,8 @@ Local and Colab checks: 11 correctness tests pass on both the Mac and a Colab
 Python 3.11/Tesla T4 environment. A tiny real-model fixture produces matching
 single-frame and batched results and handles a corrupt video on CPU and CUDA.
 The 33 tests from the completed run passed locally and in the final Kaggle Linux
-runtime. The current suite has 38 tests passing locally, including five new CLI
-cases covering output/profile paths. Coverage also includes a regression for
+runtime. The current suite includes five CLI cases covering output/profile paths
+and notebook synchronization checks. Coverage also includes a regression for
 first-snapshot creation on a newly booted host. Test discovery is limited
 to `tests/`, so preserved implementation archives are not collected as tests.
 The local suite includes output/coverage audits, memory-exhaustion retries that
@@ -76,6 +76,24 @@ when paths use relative components or symlinks. Conflicting paths are rejected
 before model loading or output creation.
 
 ## Validation and measurements
+
+GitHub Actions runs the CPU test suite and checks the Colab notebook on pushes,
+pull requests, and manual dispatches, using Ubuntu 22.04 and Python 3.11.
+CI installs FFmpeg and the dependencies in `requirements-ci.txt`, with CPU-only
+PyTorch installed first from its official wheel index. It needs no model weights,
+FineVideo downloads, GPU, or account secrets. GPU inference and performance
+validation remain separate checks.
+
+Check the notebook locally using only Python's standard library:
+
+```bash
+python scripts/build_colab.py --check
+```
+
+This command checks every embedded file byte-for-byte and verifies the generated
+cells and metadata, without executing cells or changing files. After changing
+embedded source, tests, documentation, or the notebook generator, regenerate with
+`python scripts/build_colab.py` and commit the updated notebook with those changes.
 
 ```bash
 python -m pip install -r requirements-dev.txt
